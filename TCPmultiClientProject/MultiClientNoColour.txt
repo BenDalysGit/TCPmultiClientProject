@@ -1,0 +1,201 @@
+﻿using System.Net;
+using System.Net.Sockets;
+
+namespace TCPmultiClientProject
+{
+    public partial class MainPage : Form
+    {
+        int x = 40, y = 40;
+        List<UserClients> clients = new List<UserClients>();
+        bool host;
+        private static TcpListener? myTcpListener;
+        IPEndPoint ipEndPoint;
+        Color userColour;
+        UserClients myClient = new UserClients(1, Color.Red);
+
+        #region other
+        public MainPage(bool hosting, string targetAdderess, Color colour)
+        {
+            InitializeComponent();
+            ipEndPoint = new IPEndPoint(IPAddress.Parse(targetAdderess), 1100);
+            host = hosting;
+            userColour = colour;
+        }
+
+        private async void MainPage_Load(object sender, EventArgs e)
+        {
+            if (host)
+            {
+                StartTheServer();
+            }
+            else
+            {
+                ClientMain(ipEndPoint);
+            }
+
+            timer1.Start();
+        }
+        private void MainPage_Paint(object sender, PaintEventArgs e)
+        {
+            Pen pen = new Pen(userColour);
+            for (int i = 0; i < clients.Count; i++)
+            {
+                clients[i].DrawClient(e);
+            }
+            this.Update();
+        }
+
+        private void MainPage_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.A)
+            {
+                x = x - 10;
+            }
+            if (e.KeyCode == Keys.D)
+            {
+                x = x + 10;
+            }
+            if (e.KeyCode == Keys.W)
+            {
+                y = y - 10;
+            }
+            if (e.KeyCode == Keys.S)
+            {
+                y = y + 10;
+            }
+            myClient.UpdateClient(x, y);
+        }
+
+        private void timer1_Tick(object sender, EventArgs e)
+        {
+            this.Invalidate();
+        }
+        #endregion
+        #region sever
+        public async Task StartTheServer()
+        {
+            myTcpListener = new TcpListener(IPAddress.Any, 1100);
+            myTcpListener.Start();
+            TcpClient client;
+            myClient = new UserClients(1, userColour);
+            clients.Add(myClient);
+            label1.Text = "Sever";
+            while (true)
+            {
+                client = await myTcpListener.AcceptTcpClientAsync();
+                this.Invoke(() => HandleNewClient(client));
+            }
+        }
+
+        public async void HandleNewClient(TcpClient newClient)
+        {
+            using NetworkStream stream = newClient.GetStream();
+            byte[] buffer = new byte[4];
+
+            //Build Client
+            int bytesReadR = await stream.ReadAsync(buffer, 0, buffer.Length);
+            int r = BitConverter.ToInt32(buffer, 0);
+            int bytesReadB = await stream.ReadAsync(buffer, 0, buffer.Length);
+            int g = BitConverter.ToInt32(buffer, 0);
+            int bytesReadG = await stream.ReadAsync(buffer, 0, buffer.Length);
+            int b = BitConverter.ToInt32(buffer, 0);
+            Color clientColor = Color.FromArgb(r, g, b);
+            UserClients UserClients1 = new UserClients(clients.Count, clientColor);
+            clients.Add(UserClients1);
+
+            await stream.WriteAsync(BitConverter.GetBytes(clients.Count), 0, BitConverter.GetBytes(clients.Count).Length);
+            try
+            {
+                while (true)
+                {
+                    for (int i = 0; i < clients.Count; i++)
+                    {
+                        await stream.WriteAsync(BitConverter.GetBytes(clients.Count), 0, BitConverter.GetBytes(clients.Count).Length);
+
+                        int bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length);
+                        int xResponse = BitConverter.ToInt32(buffer, 0);
+
+                        await stream.WriteAsync(BitConverter.GetBytes(clients[i].r.X), 0, BitConverter.GetBytes(clients[i].r.X).Length);
+
+                        bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length);
+                        int yResponse = BitConverter.ToInt32(buffer, 0);
+
+                        await stream.WriteAsync(BitConverter.GetBytes(clients[i].r.Y), 0, BitConverter.GetBytes(clients[i].r.Y).Length);
+
+                        UserClients1.UpdateClient(xResponse, yResponse);
+                        this.Invoke(() => label1.Text = "Server Postion: " + clients.Count);
+                        if (bytesRead == 0)
+                        {
+                            this.Invoke(() => label1.Text = "Client disconnected");
+                            clients.Remove(UserClients1);
+                            break;
+                        }
+                        await Task.Delay(50);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+            }
+            finally
+            {
+                newClient.Close();
+            }
+        }
+        #endregion
+        #region client
+        public async void ClientMain(IPEndPoint ipEndPoint)
+        {
+            TcpClient tcpClient = new TcpClient();
+            await tcpClient.ConnectAsync(ipEndPoint);
+            using NetworkStream networkStream = tcpClient.GetStream();
+
+            //Build existing clients
+            byte[] buffer = new byte[4];
+            await networkStream.WriteAsync(BitConverter.GetBytes(Convert.ToInt32(userColour.R)), 0, BitConverter.GetBytes(Convert.ToInt32(userColour.R)).Length);
+            await networkStream.WriteAsync(BitConverter.GetBytes(Convert.ToInt32(userColour.G)), 0, BitConverter.GetBytes(Convert.ToInt32(userColour.G)).Length);
+            await networkStream.WriteAsync(BitConverter.GetBytes(Convert.ToInt32(userColour.B)), 0, BitConverter.GetBytes(Convert.ToInt32(userColour.B)).Length);
+            int bytesReadG = await networkStream.ReadAsync(buffer, 0, buffer.Length);
+            x = BitConverter.ToInt32(buffer, 0) * 50;
+            UserClients UserClients1 = new UserClients(clients.Count + 1, Color.Red);
+            clients.Add(UserClients1);
+
+            while (true)
+            {
+                for (int i = 0; i < clients.Count; i++)
+                {
+                    int bytesRead0 = await networkStream.ReadAsync(buffer, 0, buffer.Length);
+                    int severcount = BitConverter.ToInt32(buffer, 0);
+
+                    if (severcount > clients.Count)
+                    {
+                        UserClients UserClients2 = new UserClients(clients.Count + 1, Color.Blue);
+                        clients.Add(UserClients2);
+                    }
+
+                    await networkStream.WriteAsync(BitConverter.GetBytes(x), 0, BitConverter.GetBytes(x).Length);
+
+                    int bytesRead = await networkStream.ReadAsync(buffer, 0, buffer.Length);
+                    int xResponse = BitConverter.ToInt32(buffer, 0);
+
+                    await networkStream.WriteAsync(BitConverter.GetBytes(y), 0, BitConverter.GetBytes(y).Length);
+
+                    int bytesRead1 = await networkStream.ReadAsync(buffer, 0, buffer.Length);
+                    if (bytesRead == 0 || bytesRead1 == 0)
+                    {
+                        this.Invoke(() => label1.Text = "Client disconnected");
+                        clients.Remove(UserClients1);
+                        break;
+                    }
+                    int yResponse = BitConverter.ToInt32(buffer, 0);
+                    this.Invoke(() => label1.Text = "Client Response severcount: " + severcount + " Client count " + clients.Count);
+
+                    clients[i].UpdateClient(xResponse, yResponse);
+
+                    await Task.Delay(50); // Controlled message rate
+                }
+            }
+        }
+        #endregion
+    }
+}
