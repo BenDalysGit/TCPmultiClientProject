@@ -1,0 +1,9 @@
+This is a simple TCP sever program that can handle multiple clients & is based off code that was found in this YouTube video: https://www.youtube.com/watch?v=eYHOZhMA7OI&t=982s
+
+There are two previous versions inside of text files that denote major milestones in the projects development:
+
+NoBroadCasting is able to establish a connection  but as the name implies lakes the ability to inform each client when a new client has joined.
+
+MulticlientNoColour is able to broadcast client data to each client but has no way of sending the selected colour of the user. I felt that it was important to be able to send data about the user object other than there current postion
+
+Please be aware that some other features are missing from theses versions that are in the final version & some varable/class names are different.
